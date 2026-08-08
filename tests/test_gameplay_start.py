@@ -38,7 +38,8 @@ def test_gameplay_start_frame_m1_from_head_saves() -> None:
     mission = Path(__file__).resolve().parents[1] / "games" / "rushn_attack" / "missions" / "m1"
     heads = load_head_save_states(mission)
     frame = gameplay_start_frame_from_head_saves(heads)
-    assert frame == 1243
+    # Канон — head_save_states в playthrough_manifest.yaml (сейчас cp_gameplay0 @ 1034).
+    assert frame == 1034
     rows = load_human_playthrough_rows(mission / "reference" / "human_playthrough.jsonl")
     start = rows[frame - 1]
     assert 1 <= int(start["lives"]) <= 9
@@ -49,15 +50,16 @@ def test_m1_head_save_states_manual_anchors() -> None:
     mission = Path(__file__).resolve().parents[1] / "games" / "rushn_attack" / "missions" / "m1"
     heads = load_head_save_states(mission)
     assert heads is not None
-    assert gameplay_start_frame_from_head_saves(heads) == 1243
+    assert gameplay_start_frame_from_head_saves(heads) == 1034
     plan = head_save_state_plan(heads)
     by_file = {e["file"]: e for e in plan}
-    assert by_file["cp_title0.fc0"]["frame"] == 20
-    assert by_file["cp_intro0.fc0"]["frame"] == 358
-    assert by_file["cp_gameplay0.fc0"]["frame"] == 1243
-    assert by_file["cp_gameplay1.fc0"]["frame"] == 1506
-    assert by_file["cp_bossfight0.fc0"]["frame"] == 4330
-    assert by_file["cp_intro1.fc0"]["frame"] == 5492
+    # Значения = playthrough_manifest.yaml → head_save_states (не хардкод старого эталона).
+    assert by_file["cp_title0.fc0"]["frame"] == 35
+    assert by_file["cp_intro0.fc0"]["frame"] == 145
+    assert by_file["cp_gameplay0.fc0"]["frame"] == 1034
+    assert by_file["cp_gameplay1.fc0"]["frame"] == 1780
+    assert by_file["cp_bossfight0.fc0"]["frame"] == 6783
+    assert by_file["cp_intro1.fc0"]["frame"] == 8034
     assert [e["frame"] for e in plan] == sorted(e["frame"] for e in plan)
     assert "etalon_start.fc0" not in by_file
     assert "inference_cp0.fc0" not in by_file

@@ -44,10 +44,12 @@ def gameplay_fc0() -> Path:
 def test_patch_savestate_movie_guid(gameplay_fc0: Path) -> None:
     blob = gameplay_fc0.read_bytes()
     patched = ensure_savestate_movie_guid(blob, INFERENCE_FM2_GUID)
-    from fm2_export import FCS_MOVIE_GUID_OFFSET, _GUID_BYTES_RE
+    from fm2_export import _GUID_BYTES_RE
 
-    assert patched[FCS_MOVIE_GUID_OFFSET : FCS_MOVIE_GUID_OFFSET + 36] == INFERENCE_FM2_GUID.encode()
-    assert len(list(_GUID_BYTES_RE.finditer(patched))) == 1
+    # GUID в FCS ищем regex'ом: фиксированный offset 5699 устарел (сейчас ~5706 + префикс "guid ").
+    matches = list(_GUID_BYTES_RE.finditer(patched))
+    assert len(matches) == 1
+    assert matches[0].group() == INFERENCE_FM2_GUID.encode()
     again = ensure_savestate_movie_guid(patched, INFERENCE_FM2_GUID)
     assert again == patched
 
@@ -60,7 +62,8 @@ def test_fc0_to_savestate_hex_prefix(gameplay_fc0: Path) -> None:
 
 def test_inference_guid_differs_from_reference_template() -> None:
     template = default_fm2_template("rushn_attack", "m1")
-    assert template.name == "header.fm2"
+    # Предпочтительно header.fm2; иначе fallback на эталон clear.fm2 из манифеста.
+    assert template.name in ("header.fm2", "clear.fm2")
     assert "reference" in template.as_posix()
     template_guid = read_fm2_guid(template)
     assert template_guid is not None
@@ -181,7 +184,7 @@ def test_stage_playback_savestate_fallback_patches_guid(
 
 
 def test_remap_fm2_guid_injects_missing_blob_guid(tmp_path: Path, gameplay_fc0: Path) -> None:
-    from fm2_export import FCS_MOVIE_GUID_OFFSET, _GUID_BYTES_RE, read_embedded_savestate_blob
+    from fm2_export import _GUID_BYTES_RE, read_embedded_savestate_blob
 
     src = tmp_path / "src.fm2"
     export_episode_fm2_from_steps(
@@ -194,14 +197,15 @@ def test_remap_fm2_guid_injects_missing_blob_guid(tmp_path: Path, gameplay_fc0: 
     remap_fm2_guid(src, new)
     blob = read_embedded_savestate_blob(src)
     assert blob is not None
-    assert blob[FCS_MOVIE_GUID_OFFSET : FCS_MOVIE_GUID_OFFSET + 36] == new.encode()
-    assert len(list(_GUID_BYTES_RE.finditer(blob))) == 1
+    matches = list(_GUID_BYTES_RE.finditer(blob))
+    assert len(matches) == 1
+    assert matches[0].group() == new.encode()
 
 
 def test_refresh_fm2_embedded_savestate_from_gameplay_fc0(
     tmp_path: Path, gameplay_fc0: Path
 ) -> None:
-    from fm2_export import FCS_MOVIE_GUID_OFFSET, export_episode_fm2_from_steps, refresh_fm2_embedded_savestate
+    from fm2_export import _GUID_BYTES_RE, export_episode_fm2_from_steps, refresh_fm2_embedded_savestate
 
     fm2 = tmp_path / "old.fm2"
     export_episode_fm2_from_steps(
@@ -222,7 +226,9 @@ def test_refresh_fm2_embedded_savestate_from_gameplay_fc0(
     refresh_fm2_embedded_savestate(fm2, gameplay_fc0, guid=clip_guid)
     blob = read_embedded_savestate_blob(fm2)
     assert blob is not None
-    assert blob[FCS_MOVIE_GUID_OFFSET : FCS_MOVIE_GUID_OFFSET + 36] == clip_guid.encode()
+    matches = list(_GUID_BYTES_RE.finditer(blob))
+    assert len(matches) == 1
+    assert matches[0].group() == clip_guid.encode()
     assert len(blob) == gameplay_fc0.stat().st_size
 
 
