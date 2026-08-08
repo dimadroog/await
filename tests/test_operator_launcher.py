@@ -74,13 +74,14 @@ def _train_phases_kwargs(**overrides):
         "model_in": None,
         "timesteps": 1000,
         "n_envs": 2,
-        "bc_epochs": 0,
-        "bc_demo": None,
         "reward_profile": "default",
         "progress_pct": True,
         "save_every": 500,
         "latest_model": True,
         "latest_every": 5,
+        "rnd": True,
+        "rnd_intrinsic_coef": None,
+        "rnd_extrinsic_coef": None,
     }
     base.update(overrides)
     return base
@@ -91,21 +92,22 @@ def test_train_phases_structure():
     assert phases[0][1] == "scripts/train_preflight.py"
     assert phases[1][1] == "src/train/train_ppo.py"
     assert "--n-envs" in phases[1] and "2" in phases[1]
+    assert "--rnd" in phases[1]
+    assert "--no-rnd" not in phases[1]
 
 
-def test_train_phases_bc_requires_demo():
-    with pytest.raises(ValueError, match="bc_demo"):
-        commands.build_train_phases(**_train_phases_kwargs(bc_epochs=5, bc_demo=None))
-    with pytest.raises(ValueError, match="bc_demo"):
-        commands.build_train_phases(**_train_phases_kwargs(bc_epochs=5, bc_demo="   "))
+def test_train_phases_rnd_flags():
+    off = commands.build_train_phases(**_train_phases_kwargs(rnd=False))
+    assert "--no-rnd" in off[1]
+    assert "--rnd" not in off[1]
 
-    demo = "reference/demos_for_bc/seg_002.npz"
-    phases = commands.build_train_phases(**_train_phases_kwargs(bc_epochs=5, bc_demo=demo))
-    train_argv = phases[1]
-    assert "--bc-epochs" in train_argv
-    assert "5" in train_argv
-    assert "--bc-demo" in train_argv
-    assert demo in train_argv
+    with_coefs = commands.build_train_phases(
+        **_train_phases_kwargs(rnd=True, rnd_intrinsic_coef=1.5, rnd_extrinsic_coef=0.0)
+    )
+    argv = with_coefs[1]
+    assert "--rnd" in argv
+    assert argv[argv.index("--rnd-intrinsic-coef") + 1] == "1.5"
+    assert argv[argv.index("--rnd-extrinsic-coef") + 1] == "0.0"
 
 
 def test_train_rollback_phases_no_save_state():
@@ -117,18 +119,45 @@ def test_train_rollback_phases_no_save_state():
     flat = " ".join(phases[1])
     assert "--rollback" in flat
     assert "--save-state" not in flat
+    assert "--rnd" not in phases[1]
+    assert "--no-rnd" not in phases[1]
+    assert "--rnd-intrinsic-coef" not in phases[1]
 
 
-def test_replay_argv_uses_python():
-    argv = commands.build_inference_replay_argv(
+def test_inference_argv_has_no_rnd_flags():
+    """RND — train-only; live/pool/replay не тащат --rnd."""
+    live = commands.build_inference_live_phases(
+        game="rushn_attack",
+        mission="m1",
+        save_state="save_states/cp_gameplay0.fc0",
+        model="gen0.zip",
+        stochastic=False,
+        max_steps=100,
+        turbo=False,
+        reward_profile="default",
+    )
+    pool = commands.build_inference_pool_phases(
+        game="rushn_attack",
+        mission="m1",
+        save_state="save_states/cp_gameplay0.fc0",
+        model="gen0.zip",
+        episodes=1,
+        stochastic=False,
+        max_steps=100,
+        wipe_gen_logs=False,
+        reward_profile="default",
+    )
+    replay = commands.build_inference_replay_argv(
         game="rushn_attack",
         mission="m1",
         input_path="logs/gen0/clip.fm2",
         turbo=False,
         timeout=10.0,
     )
-    assert _is_venv_python(argv[0])
-    assert argv[1] == "scripts/play_inference_fm2.py"
+    for argv in (*live, *pool, replay):
+        assert "--rnd" not in argv
+        assert "--no-rnd" not in argv
+        assert "--rnd-intrinsic-coef" not in argv
 
 
 def test_workspace_roundtrip(tmp_path):
@@ -267,7 +296,7 @@ def test_inference_preflight_argv_matches_facade():
 
 def test_sanitize_token():
     assert sanitize_token("gen0.zip") == "gen0"
-    assert sanitize_token("--bc-epochs 5") == "bc-epochs_5"
+    assert sanitize_token("--save-every 5") == "save-every_5"
     assert sanitize_token("from_ancestor") == "from_ancestor"
     assert sanitize_token("path/with spaces") == "path_with_spaces"
     assert sanitize_token("") == "x"
@@ -281,17 +310,15 @@ def test_build_train_log_basename():
         model_out="gen0.zip",
         model_in=None,
         timesteps=500_000,
-        bc_epochs=5,
     )
     name = build_train_log_basename(spec, now=datetime(2026, 1, 1, 12, 0, 0))
-    assert name == "20260101_120000_gen0_continue_bc_epochs_5_500000.log"
+    assert name == "20260101_120000_gen0_continue_500000.log"
 
     scratch = TrainLogSpec(
         train_mode="scratch",
         model_out="gen0.zip",
         model_in=None,
         timesteps=50_000,
-        bc_epochs=0,
     )
     assert build_train_log_basename(scratch, now=datetime(2026, 1, 1, 12, 0, 0)) == (
         "20260101_120000_gen0_scratch_50000.log"
@@ -302,7 +329,6 @@ def test_build_train_log_basename():
         model_out="gen1.zip",
         model_in="gen0.zip",
         timesteps=10_000,
-        bc_epochs=0,
     )
     assert build_train_log_basename(ancestor, now=datetime(2026, 1, 1, 12, 0, 0)) == (
         "20260101_120000_gen1_from_ancestor_gen0_10000.log"
@@ -317,7 +343,6 @@ def test_resolve_train_log_path(tmp_path):
         model_out="gen0.zip",
         model_in=None,
         timesteps=1000,
-        bc_epochs=0,
     )
     path = resolve_train_log_path(spec, bench_dir=tmp_path, now=datetime(2026, 8, 4, 9, 30, 0))
     assert path.parent == tmp_path

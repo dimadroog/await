@@ -446,11 +446,6 @@ def clear_save_state_files(
     return removed
 
 
-def demos_for_bc_dir(mission: Path) -> Path:
-    """Каталог BC-демо (эталон → NPZ): reference/demos_for_bc/."""
-    return mission / "reference" / "demos_for_bc"
-
-
 def _mission_model_dirs(mission: Path) -> list[Path]:
     dirs = [mission / "models", mission / "models" / "runs"]
     return [d for d in dirs if d.is_dir()]

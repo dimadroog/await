@@ -57,9 +57,10 @@ class OperatorLauncherApp:
         self.var_train_model_in = tk.StringVar(value="gen0.zip")
         self.var_train_timesteps = tk.IntVar(value=500_000)
         self.var_train_n_envs = tk.IntVar(value=6)
-        self.var_train_bc_epochs = tk.IntVar(value=0)
-        self.var_train_bc_demo = tk.StringVar(value="")
         self.var_train_reward = tk.StringVar(value="default")
+        self.var_train_rnd = tk.BooleanVar(value=True)
+        self.var_train_rnd_intrinsic_coef = tk.StringVar(value="")
+        self.var_train_rnd_extrinsic_coef = tk.StringVar(value="")
         self.var_train_progress_pct = tk.BooleanVar(value=True)
         self.var_train_save_every = tk.IntVar(value=50_000)
         self.var_train_latest_model = tk.BooleanVar(value=True)
@@ -126,9 +127,10 @@ class OperatorLauncherApp:
             self.var_train_model_in,
             self.var_train_timesteps,
             self.var_train_n_envs,
-            self.var_train_bc_epochs,
-            self.var_train_bc_demo,
             self.var_train_reward,
+            self.var_train_rnd,
+            self.var_train_rnd_intrinsic_coef,
+            self.var_train_rnd_extrinsic_coef,
             self.var_train_progress_pct,
             self.var_train_save_every,
             self.var_train_latest_model,
@@ -278,7 +280,6 @@ class OperatorLauncherApp:
             ("model_in", self.var_train_model_in, "combo"),
             ("timesteps", self.var_train_timesteps, "entry"),
             ("n_envs", self.var_train_n_envs, "entry"),
-            ("bc_epochs", self.var_train_bc_epochs, "entry"),
             ("reward_profile", self.var_train_reward, "combo_reward"),
             ("save_every", self.var_train_save_every, "entry"),
             ("latest_every", self.var_train_latest_every, "entry"),
@@ -286,7 +287,6 @@ class OperatorLauncherApp:
         self._combo_train_model_out: ttk.Combobox | None = None
         self._combo_train_model_in: ttk.Combobox | None = None
         self._combo_train_reward: ttk.Combobox | None = None
-        self._combo_train_bc_demo: ttk.Combobox | None = None
 
         for label, var, kind in fields:
             row += 1
@@ -306,9 +306,24 @@ class OperatorLauncherApp:
                 self._combo_train_reward = combo
 
         row += 1
-        ttk.Label(frame, text="bc_demo").grid(row=row, column=0, sticky=tk.W)
-        self._combo_train_bc_demo = ttk.Combobox(frame, textvariable=self.var_train_bc_demo, width=48)
-        self._combo_train_bc_demo.grid(row=row, column=1, sticky=tk.EW)
+        rnd_box = ttk.LabelFrame(frame, text="RND (curiosity)", padding=6)
+        rnd_box.grid(row=row, column=0, columnspan=2, sticky=tk.EW, pady=6)
+        ttk.Checkbutton(rnd_box, text="rnd", variable=self.var_train_rnd).grid(
+            row=0, column=0, sticky=tk.W
+        )
+        ttk.Label(rnd_box, text="rnd_intrinsic_coef").grid(row=1, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(rnd_box, textvariable=self.var_train_rnd_intrinsic_coef, width=12).grid(
+            row=1, column=1, sticky=tk.W
+        )
+        ttk.Label(rnd_box, text="rnd_extrinsic_coef").grid(row=2, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(rnd_box, textvariable=self.var_train_rnd_extrinsic_coef, width=12).grid(
+            row=2, column=1, sticky=tk.W
+        )
+        ttk.Label(
+            rnd_box,
+            text="Пустые coef → env_config.rnd / дефолты CLI (1.0 / 0.0)",
+            wraplength=480,
+        ).grid(row=3, column=0, columnspan=2, sticky=tk.W, pady=(4, 0))
 
         row += 1
         flags = ttk.LabelFrame(frame, text="Логирование", padding=6)
@@ -431,9 +446,6 @@ class OperatorLauncherApp:
             self.var_inf_reward.set("default" if "default" in rewards else rewards[0])
         if self.var_train_reward.get() not in rewards:
             self.var_train_reward.set("default" if "default" in rewards else rewards[0])
-        demos = [""] + catalog.list_bc_demos(game_id, mission_id)
-        if self._combo_train_bc_demo is not None:
-            self._combo_train_bc_demo["values"] = demos
         self._on_inf_model_changed()
         self._update_command_preview()
 
@@ -514,13 +526,14 @@ class OperatorLauncherApp:
                     model_in=self.var_train_model_in.get().strip() or None,
                     timesteps=self._var_int(self.var_train_timesteps, 500_000),
                     n_envs=self._var_int(self.var_train_n_envs, 6),
-                    bc_epochs=self._var_int(self.var_train_bc_epochs, 0),
-                    bc_demo=self.var_train_bc_demo.get().strip() or None,
                     reward_profile=self.var_train_reward.get().strip(),
                     progress_pct=bool(self.var_train_progress_pct.get()),
                     save_every=self._var_int(self.var_train_save_every, 50_000),
                     latest_model=bool(self.var_train_latest_model.get()),
                     latest_every=self._var_int(self.var_train_latest_every, 5),
+                    rnd=bool(self.var_train_rnd.get()),
+                    rnd_intrinsic_coef=self._optional_float(self.var_train_rnd_intrinsic_coef),
+                    rnd_extrinsic_coef=self._optional_float(self.var_train_rnd_extrinsic_coef),
                 )
             if tab == "Rollback":
                 return commands.build_train_rollback_phases(
@@ -538,7 +551,6 @@ class OperatorLauncherApp:
             model_out=self.var_train_model_out.get().strip(),
             model_in=self.var_train_model_in.get().strip() or None,
             timesteps=self._var_int(self.var_train_timesteps, 500_000),
-            bc_epochs=self._var_int(self.var_train_bc_epochs, 0),
         )
 
     def _update_command_preview(self) -> None:
@@ -754,7 +766,6 @@ class OperatorLauncherApp:
             return
         try:
             game_id, mission_id, save_state = self._context()
-            bc_demo = self.var_train_bc_demo.get().strip() or None
             argv = commands.build_train_phases(
                 game=game_id,
                 mission=mission_id,
@@ -764,13 +775,14 @@ class OperatorLauncherApp:
                 model_in=self.var_train_model_in.get().strip() or None,
                 timesteps=self._var_int(self.var_train_timesteps, 500_000),
                 n_envs=self._var_int(self.var_train_n_envs, 6),
-                bc_epochs=self._var_int(self.var_train_bc_epochs, 0),
-                bc_demo=bc_demo,
                 reward_profile=self.var_train_reward.get().strip(),
                 progress_pct=bool(self.var_train_progress_pct.get()),
                 save_every=self._var_int(self.var_train_save_every, 50_000),
                 latest_model=bool(self.var_train_latest_model.get()),
                 latest_every=self._var_int(self.var_train_latest_every, 5),
+                rnd=bool(self.var_train_rnd.get()),
+                rnd_intrinsic_coef=self._optional_float(self.var_train_rnd_intrinsic_coef),
+                rnd_extrinsic_coef=self._optional_float(self.var_train_rnd_extrinsic_coef),
             )
             tee_path = None
             if bool(self.var_train_save_log.get()):
@@ -818,6 +830,14 @@ class OperatorLauncherApp:
         if not value:
             return None
         return int(value)
+
+    @staticmethod
+    def _optional_float(var: tk.StringVar | str) -> float | None:
+        raw = var.get() if hasattr(var, "get") else var
+        value = str(raw).strip()
+        if not value:
+            return None
+        return float(value)
 
 
 def main() -> None:

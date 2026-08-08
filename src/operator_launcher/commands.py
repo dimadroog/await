@@ -197,20 +197,16 @@ def build_train_phases(
     model_in: str | None,
     timesteps: int,
     n_envs: int,
-    bc_epochs: int,
-    bc_demo: str | None,
     reward_profile: str,
     progress_pct: bool,
     save_every: int,
     latest_model: bool,
     latest_every: int,
+    rnd: bool = True,
+    rnd_intrinsic_coef: float | None = None,
+    rnd_extrinsic_coef: float | None = None,
 ) -> list[list[str]]:
     """Эквивалент train_local.sh (preflight → train_ppo)."""
-    if bc_epochs > 0 and not (bc_demo or "").strip():
-        raise ValueError(
-            "При bc_epochs > 0 нужно указать bc_demo; "
-            "пустое значение подхватывает все сегменты demos_for_bc"
-        )
     train_argv = [
         _py(),
         "src/train/train_ppo.py",
@@ -236,16 +232,20 @@ def build_train_phases(
         train_argv.extend(["--model-in", model_out_rel(model_in)])
     elif train_mode == "rollback":
         raise ValueError("use build_train_rollback_phases for rollback")
-    if bc_epochs > 0:
-        train_argv.extend(["--bc-epochs", str(bc_epochs)])
-    if bc_demo:
-        train_argv.extend(["--bc-demo", bc_demo])
     if not progress_pct:
         train_argv.append("--no-progress-pct")
     if latest_model:
         train_argv.append("--latest-model")
     else:
         train_argv.append("--no-latest-model")
+    if rnd:
+        train_argv.append("--rnd")
+    else:
+        train_argv.append("--no-rnd")
+    if rnd_intrinsic_coef is not None:
+        train_argv.extend(["--rnd-intrinsic-coef", str(rnd_intrinsic_coef)])
+    if rnd_extrinsic_coef is not None:
+        train_argv.extend(["--rnd-extrinsic-coef", str(rnd_extrinsic_coef)])
     return [[_py(), "scripts/train_preflight.py"], train_argv]
 
 

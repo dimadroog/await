@@ -61,7 +61,7 @@ Launcher (`src/env/`) читает `runtime.yaml` + `profiles/<mode>.yaml`.
 
 ## Согласованность
 
-- [Save state](docs/ML_CONCEPT.md) привязан к **версии FCEUX** и **хэшу ROM** — версию фиксировать в `playthrough_manifest.yaml` (`fceux_version: "2.6.6"`).
+- [Save state](../docs/GLOSSARY.md#save-state) привязан к **версии FCEUX** и **хэшу ROM** — версию фиксировать в `playthrough_manifest.yaml` (`fceux_version: "2.6.6"`).
 - Обновление FCEUX → пересоздать save states на CP-границах.
 - Qt/SDL-порт **не использовать** в этом проекте (несовместим с save states classic-порта).
 

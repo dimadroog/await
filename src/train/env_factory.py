@@ -231,8 +231,12 @@ def _make_monitored_env(
     reward_overrides: dict[str, Any] | None,
     turbo: bool,
     death_mode: str | None = None,
+    rnd: bool = True,
+    rnd_intrinsic_coef: float | None = None,
+    rnd_extrinsic_coef: float | None = None,
 ) -> Monitor:
     from env.loader import make_env
+    from rewards.rnd_wrapper import maybe_wrap_rnd
 
     kwargs: dict[str, Any] = {
         "session_id": f"train_{rank}",
@@ -244,6 +248,13 @@ def _make_monitored_env(
     if death_mode:
         kwargs["death_mode"] = death_mode
     env = make_env(game_id, mission_id, **kwargs)
+    env = maybe_wrap_rnd(
+        env,
+        game_id,
+        enabled=rnd,
+        intrinsic_coef=rnd_intrinsic_coef,
+        extrinsic_coef=rnd_extrinsic_coef,
+    )
     return Monitor(env)
 
 
@@ -257,6 +268,9 @@ def make_train_env_fn(
     reward_overrides: dict[str, Any] | None = None,
     turbo: bool = True,
     death_mode: str | None = None,
+    rnd: bool = True,
+    rnd_intrinsic_coef: float | None = None,
+    rnd_extrinsic_coef: float | None = None,
 ):
     """Callable для SubprocVecEnv / DummyVecEnv."""
 
@@ -270,6 +284,9 @@ def make_train_env_fn(
             reward_overrides=reward_overrides,
             turbo=turbo,
             death_mode=death_mode,
+            rnd=rnd,
+            rnd_intrinsic_coef=rnd_intrinsic_coef,
+            rnd_extrinsic_coef=rnd_extrinsic_coef,
         )
 
     return _init
@@ -286,6 +303,9 @@ def build_vec_env(
     turbo: bool = True,
     subproc: bool = True,
     death_mode: str | None = None,
+    rnd: bool = True,
+    rnd_intrinsic_coef: float | None = None,
+    rnd_extrinsic_coef: float | None = None,
 ) -> VecEnv:
     """SubprocVecEnv при n_envs>1; DummyVecEnv для отладки."""
     fns = [
@@ -298,6 +318,9 @@ def build_vec_env(
             reward_overrides=reward_overrides,
             turbo=turbo,
             death_mode=death_mode,
+            rnd=rnd,
+            rnd_intrinsic_coef=rnd_intrinsic_coef,
+            rnd_extrinsic_coef=rnd_extrinsic_coef,
         )
         for i in range(n_envs)
     ]

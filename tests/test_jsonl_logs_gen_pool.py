@@ -57,12 +57,18 @@ def test_resolve_default_model_version(tmp_path: Path) -> None:
     models = mission / "models"
     models.mkdir()
     (models / "gen1.zip").write_bytes(b"x")
-    (models / "latest.zip").write_bytes(b"y")
+    # Канон без флагов — models/gen0.zip (не произвольный latest.zip).
+    (models / "gen0.zip").write_bytes(b"z")
 
     assert resolve_default_model_version(mission, model_version="gen0") == "gen0"
     assert resolve_default_model_version(mission, model="gen1.zip") == "gen1"
-    # latest.zip is a regular file named latest → stem latest
-    assert resolve_default_model_version(mission) == "latest"
+    assert resolve_default_model_version(mission) == "gen0"
+
+    # gen0 отсутствует, но есть gen0.latest.zip (чекпоинт SB3) → всё ещё stem gen0.
+    mission2 = tmp_path / "mission2"
+    (mission2 / "models").mkdir(parents=True)
+    (mission2 / "models" / "gen0.latest.zip").write_bytes(b"y")
+    assert resolve_default_model_version(mission2) == "gen0"
 
     bare = tmp_path / "bare"
     bare.mkdir()

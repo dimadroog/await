@@ -43,7 +43,8 @@ _HEADER_KEYS_STRIP = frozenset({"guid", "length", "savestate"})
 _GUID_BYTES_RE = re.compile(
     rb"[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}"
 )
-# FCEUX 2.6.6 FCS: movie GUID в фиксированном смещении (cp0 / inference_cp1+ @ 5699).
+# Fallback, если в FCS нет ASCII-GUID: устаревший фиксированный offset FCEUX 2.6.6.
+# Актуальный путь — regex (_GUID_BYTES_RE); у свежих .fc0 GUID обычно около 5706 после "guid ".
 FCS_MOVIE_GUID_OFFSET = 5699
 FCS_MOVIE_GUID_LEN = 36
 

@@ -1,11 +1,11 @@
 # GAME — Rush'n Attack
 
 > Игро-специфичная концепция пилота.  
-> **Статус:** пилот baseline; §2–5 (награды, эталон, приёмка CP) — gate *baseline-пайплайна*, не DoD curiosity-форка. §1 (env/actions) полезен каркасу.  
-> Runbook эталона для baseline: [PROTOCOL_MISSION_REFERENCE.md](PROTOCOL_MISSION_REFERENCE.md).  
-> Baseline ML: [ML_CONCEPT.md](ML_CONCEPT.md) · Индекс: [README.md](README.md) · [GLOSSARY.md](GLOSSARY.md)
+> **Статус:** пилот платформы. §1 (env/actions) — основной ориентир для каркаса.  
+> §2–5 (CP / эталон / приёмка) — опциональная разметка и метрики плагина, **не** закон обучения ([CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md)).  
+> Индекс: [README.md](README.md) · [GLOSSARY.md](GLOSSARY.md) · [DESIGN.md](DESIGN.md)
 
-**Роль в проекте:** первая игра для валидации pipeline (env → train → inference → дообучение). Не конечная цель платформы.
+**Роль в проекте:** первая игра для валидации pipeline (env → train → inference). Не конечная цель платформы.
 
 | Поле | Значение |
 | ---- | -------- |
@@ -32,7 +32,7 @@
 
 ## 1. Env и действия
 
-Готового `gym-rushn-attack` нет. Среда — `games/rushn_attack/env/` поверх `BaseNesEnv` ([ML_CONCEPT.md §5](ML_CONCEPT.md#5-игра-и-среда)).
+Готового `gym-rushn-attack` нет. Среда — `games/rushn_attack/env/` поверх `BaseNesEnv` ([DESIGN](DESIGN.md)).
 
 ```yaml
 # games/rushn_attack/game.yaml (черновик)
@@ -93,7 +93,7 @@ Smoke (random, `save_states/cp_gameplay0.fc0`, 2026-07-18, историческ�
 
 ## 2. Награды и чекпоинты M1
 
-Общая модель CP / screen — [ML_CONCEPT.md §6](ML_CONCEPT.md#6-система-наград-и-чекпоинты). Ниже — числа и узлы пилота.
+Общая модель CP / screen — [DESIGN § награды](DESIGN.md#3-награды--только-decorator) и `routes.yaml` плагина. Ниже — числа и узлы пилота.
 
 ### Формула (`default`)
 
@@ -171,10 +171,10 @@ CP6: mission_clear           (flag)
 | Manifest | `config/playthrough_manifest.yaml` (`head_save_states`, `train`/`inference`) |
 | Routes | `config/routes.yaml` |
 | Save states | `save_states/cp_<head><n>.fc0` из `head_save_states`; канон train/inference = `cp_gameplay0` |
-| Demos (BC) | `reference/demos_for_bc/` (по необходимости) |
+| Save states | `save_states/` (bootstrap reset) |
 | Поколения модели | `models/genN.zip` |
 
-Общий контракт записи / IPC — [ML_CONCEPT.md §7](ML_CONCEPT.md#7-эталонное-прохождение-и-дообучение).
+Общий контракт записи / IPC — [DESIGN](DESIGN.md) (Adapter / bridge) и манифест миссии.
 
 ### Выбор seg (пример пилота)
 
@@ -262,7 +262,7 @@ rewards:
 
 ## 5. Приёмка пилота
 
-**Gate baseline** на этой игре ([ML_CONCEPT.md §12](ML_CONCEPT.md#12-критерии-приёмки-ml)); не обязательный DoD curiosity-форка.
+Ориентиры прогресса пилота (CP и т.д.) — для метрик/наблюдения; **не** обязательный DoD обучения ([CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md)).
 
 - [ ] Эталон M1: FM2 + jsonl; manifest + ≥3 seg
 - [ ] `config/routes.yaml` с ≥4 CP, согласован с эталоном
@@ -292,4 +292,4 @@ rewards:
 | Неверные RAM-адреса | `ram_scout` / hex editor / jsonl эталона |
 | Долгое обучение M1 | CP-награды; gate = CP2–3 |
 
-Общие риски железа / PPO — [ML_CONCEPT.md §13](ML_CONCEPT.md#13-риски-ml).
+Общие риски железа / PPO — [TRAIN_ANALYSIS](TRAIN_ANALYSIS.md) и предупреждения `train_ppo`.

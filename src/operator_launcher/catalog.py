@@ -175,14 +175,3 @@ def list_reward_profiles(game_id: str, mission_id: str) -> list[str]:
     if isinstance(rewards, dict) and rewards:
         return sorted(str(k) for k in rewards)
     return ["default"]
-
-
-def list_bc_demos(game_id: str, mission_id: str) -> list[str]:
-    demos_dir = mission_dir(game_id, mission_id) / "reference" / "demos_for_bc"
-    if not demos_dir.is_dir():
-        return []
-    return sorted(
-        f"reference/demos_for_bc/{p.name}"
-        for p in demos_dir.glob("seg_*.npz")
-        if p.is_file()
-    )

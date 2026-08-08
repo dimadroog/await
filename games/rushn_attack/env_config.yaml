@@ -1,4 +1,4 @@
-# Игро-специфичные параметры среды (ML_CONCEPT §10)
+# Игро-специфичные параметры среды (пилот; см. DESIGN / GAME)
 # Путь: games/rushn_attack/env_config.yaml
 
 actions:
@@ -81,3 +81,12 @@ policy_heads:
       - head: bossfight
         phases: [title, intro]
     required_phases: [gameplay]
+
+# RND: phase gates for intrinsic; train default = RND-dominant.
+# Coefs overridable via train_ppo --rnd-intrinsic-coef / --rnd-extrinsic-coef.
+rnd:
+  intrinsic_coef: 1.0
+  extrinsic_coef: 0.0
+  phase_intrinsic_scale:
+    title: 0.0
+    intro: 0.0

@@ -24,7 +24,6 @@ from project_paths import (  # noqa: E402
     mission_dir,
     repo_root,
 )
-from train.bc_pretrain import bc_pretrain, bc_demo_action_match_rate, resolve_demo_paths  # noqa: E402
 from train.checkpointing import (  # noqa: E402
     InterruptHandler,
     LatestCheckpointCallback,
@@ -61,6 +60,7 @@ from train.policy_collapse_stop import (  # noqa: E402
 )
 from train.progress_callback import TrainProgressPctCallback  # noqa: E402
 from train.ram_mitigations import RolloutGcCallback, warn_if_n_envs_high_for_ram  # noqa: E402
+from train.rnd_metrics_callback import RndMetricsCallback  # noqa: E402
 from train.thread_limits import configure_train_threads  # noqa: E402
 
 POLICY_KWARGS = {"normalize_images": False}  # obs уже float [0,1], channel-first (4,84,84)
@@ -106,8 +106,6 @@ _TASK_FIELD_CLI_FLAGS: dict[str, tuple[str, ...]] = {
     "reward_profile": ("--reward-profile",),
     "timesteps": ("--timesteps",),
     "learning_rate": ("--learning-rate",),
-    "bc_epochs": ("--bc-epochs",),
-    "bc_demo": ("--bc-demo",),
     "scratch": ("--scratch",),
     "rollback": ("--rollback",),
 }
@@ -176,10 +174,6 @@ def apply_task_defaults(
         _fill("timesteps", int(task["ppo_timesteps"]))
     if task.get("learning_rate"):
         _fill("learning_rate", float(task["learning_rate"]))
-    if task.get("bc_epochs") is not None:
-        _fill("bc_epochs", int(task["bc_epochs"]))
-    if task.get("demo_segment"):
-        _fill("bc_demo", str(mission / task["demo_segment"]))
 
 
 def _resolve_model_path(path: str | None, mission: Path) -> Path | None:
@@ -277,6 +271,24 @@ def train(args: argparse.Namespace) -> Path:
         if mode in ("continue", "scratch") and model_out.is_file():
             snapshot_prev_session(model_out)
 
+        if args.rnd:
+            from rewards.rnd_wrapper import resolve_rnd_wrapper_kwargs
+
+            rnd_kw = resolve_rnd_wrapper_kwargs(
+                args.game,
+                intrinsic_coef=args.rnd_intrinsic_coef,
+                extrinsic_coef=args.rnd_extrinsic_coef,
+            )
+            phases = rnd_kw.get("phase_intrinsic_scale") or {}
+            print(
+                "rnd: on "
+                f"intrinsic_coef={rnd_kw['intrinsic_coef']} "
+                f"extrinsic_coef={rnd_kw['extrinsic_coef']} "
+                f"phase_scales={phases or '{}'}"
+            )
+        else:
+            print("rnd: off")
+
         vec_env = build_vec_env(
             game_id=args.game,
             mission_id=args.mission,
@@ -287,6 +299,9 @@ def train(args: argparse.Namespace) -> Path:
             turbo=not args.no_turbo,
             subproc=not args.dummy_vec,
             death_mode=args.death_mode,
+            rnd=bool(args.rnd),
+            rnd_intrinsic_coef=args.rnd_intrinsic_coef,
+            rnd_extrinsic_coef=args.rnd_extrinsic_coef,
         )
 
         continuing = mode == "continue"
@@ -403,25 +418,8 @@ def train(args: argparse.Namespace) -> Path:
                 device="cpu",
             )
 
-        bc_transitions = 0
-        if args.bc_epochs > 0:
-            demo_paths = resolve_demo_paths(mission, args.bc_demo)
-            bc_transitions = bc_pretrain(
-                model,
-                mission,
-                demo_paths=demo_paths,
-                epochs=args.bc_epochs,
-                batch_size=args.batch_size,
-                learning_rate=min(args.learning_rate, 1e-4),
-                heads_spec=heads_spec,
-            )
-
         remaining = target_timesteps - int(model.num_timesteps)
         if remaining <= 0:
-            if bc_transitions > 0 and int(model.num_timesteps) == 0:
-                save_reason = "bc_only"
-            else:
-                save_reason = "target_reached"
             print(f"target already reached ({model.num_timesteps}/{target_timesteps})")
             _persist_train_state(
                 model,
@@ -431,28 +429,8 @@ def train(args: argparse.Namespace) -> Path:
                 mission_id=args.mission,
                 n_envs=args.n_envs,
                 save_state=save_state,
-                reason=save_reason,
+                reason="target_reached",
             )
-            if save_reason == "bc_only" and heads_spec is not None:
-                demo_paths = resolve_demo_paths(mission, args.bc_demo)
-                stats = bc_demo_action_match_rate(
-                    model,
-                    mission,
-                    heads_spec=heads_spec,
-                    demo_paths=demo_paths,
-                )
-                if stats.total > 0:
-                    print(
-                        f"BC demo match (argmax vs human): "
-                        f"{stats.correct}/{stats.total} ({stats.pct:.1f}%)"
-                    )
-                    if stats.noop_total or stats.move_total:
-                        print(
-                            f"  noop: {stats.noop_correct}/{stats.noop_total} "
-                            f"({stats.noop_pct:.1f}%)  "
-                            f"move: {stats.move_correct}/{stats.move_total} "
-                            f"({stats.move_pct:.1f}%)"
-                        )
             try:
                 vec_env.close()
             except (EOFError, BrokenPipeError):
@@ -498,6 +476,8 @@ def train(args: argparse.Namespace) -> Path:
             callbacks.append(
                 TrainProgressPctCallback(progress_target, start_timesteps=progress_start)
             )
+        if args.rnd:
+            callbacks.append(RndMetricsCallback())
 
         print(
             f"train: game={args.game} mission={args.mission} "
@@ -618,6 +598,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--reward-profile", default="default")
     p.add_argument(
+        "--rnd",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="RND intrinsic Decorator на train env (default: on)",
+    )
+    p.add_argument(
+        "--rnd-intrinsic-coef",
+        type=float,
+        default=None,
+        help="вес intrinsic (default: env_config.rnd.intrinsic_coef или 1.0)",
+    )
+    p.add_argument(
+        "--rnd-extrinsic-coef",
+        type=float,
+        default=None,
+        help="вес extrinsic/CP (default: env_config.rnd.extrinsic_coef или 0.0)",
+    )
+    p.add_argument(
         "--model-in",
         default=None,
         help="предок .zip для нового model-out (from_ancestor; нельзя = model-out)",
@@ -649,8 +647,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=5,
         help="latest.zip каждые N rollout (H5 throttle; default 5; 1=каждый)",
     )
-    p.add_argument("--bc-demo", default=None, help="reference/demos_for_bc/seg_XXX.npz для BC")
-    p.add_argument("--bc-epochs", type=int, default=0, help="BC epochs (0 = skip; на continue — refresh)")
     p.add_argument("--no-turbo", action="store_true", help="FCEUX без turbo (отладка)")
     p.add_argument(
         "--no-progress-pct",

@@ -76,7 +76,7 @@ def win32_popen_kwargs(*, show_window: bool, no_focus: bool) -> dict:
 
 @contextmanager
 def _fceux_cfg_lock(fceux_dir: Path):
-    """Межпроцессная блокировка fceux.cfg (parallel train / record_demos)."""
+    """Межпроцессная блокировка fceux.cfg (parallel train / record)."""
     lock_path = fceux_dir / ".fceux_cfg.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "a+", encoding="utf-8") as lockf:

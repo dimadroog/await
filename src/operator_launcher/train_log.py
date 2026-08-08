@@ -15,7 +15,6 @@ class TrainLogSpec:
     model_out: str
     model_in: str | None
     timesteps: int
-    bc_epochs: int
 
 
 def sanitize_token(value: object) -> str:
@@ -36,8 +35,6 @@ def build_train_log_basename(spec: TrainLogSpec, *, now: datetime | None = None)
     ]
     if spec.train_mode == "from_ancestor" and spec.model_in:
         parts.append(sanitize_token(Path(spec.model_in).name))
-    if spec.bc_epochs > 0:
-        parts.append(sanitize_token(f"bc_epochs_{spec.bc_epochs}"))
     parts.append(sanitize_token(spec.timesteps))
     return "_".join(parts) + ".log"
 
