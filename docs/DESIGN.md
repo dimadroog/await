@@ -1,7 +1,7 @@
 # DESIGN — паттерны проектирования wait/
 
 > **Конституция кода (слой A):** куда класть новую логику и какие паттерны обязательны.  
-> Наследуется curiosity-форком; не описывает thesis обучения (см. baseline [ML_CONCEPT](ML_CONCEPT.md)).  
+> Закон обучения — [CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md).  
 > Индекс: [README.md](README.md) · Задачи: [TASK_BLANK](tasks/TASK_BLANK.md)
 
 ---
@@ -46,7 +46,7 @@
 **Правило:** меняется только при смене игры → `games/<game_id>/`. Каркас (`BaseNesEnv`, `CheckpointRewardWrapper`, `make_env`) → `src/`.
 
 - Пути в YAML/JSON миссии — **относительно** `games/<game_id>/missions/<mission_id>/`.
-- Как добавить игру — [ML_CONCEPT.md §10](ML_CONCEPT.md#10-структура-репозитория).
+- Как добавить игру — новый каталог `games/<game_id>/` по [структуре репозитория](#структура-репозитория); без копии `src/train/`.
 
 ### В проекте vs окружение
 
@@ -78,9 +78,9 @@
 | `fceux/portable/` | FCEUX 2.6.6 win64 | распаковка ([fceux/README.md](../fceux/README.md)) |
 | `games/<game>/rom/*.nes` | ROM | вручную (legal) |
 | `games/<game>/reference/scout/` | сырой scout shell-раундов | `ram_scout` (scope shell) |
-| `games/…/missions/…/reference/` | FM2 эталона, jsonl, scout, demos_for_bc | запись эталона миссии |
+| `games/…/missions/…/reference/` | FM2 эталона, jsonl, scout | запись / bootstrap миссии |
 | `games/…/config/` runtime | `ram_resolve.json`, `inference.*` | mission scout / build |
-| `games/…/save_states/`, `models/`, `logs/`, `tasks/`; `reference/demos_for_bc/` | ML / эталон | train / inference / BC |
+| `games/…/save_states/`, `models/`, `logs/`, `tasks/` | ML / эталон | train / inference |
 | `.venv/` | pip-пакеты | `requirements.txt` |
 | `tmp/` | IPC FCEUX ↔ Python | runtime |
 
@@ -109,7 +109,7 @@ wait/
 │   └── missions/<mission_id>/
 │       ├── ram_map.md
 │       ├── config/
-│       ├── reference/           # эталон миссии: clear.fm2, jsonl, scout/, demos_for_bc/
+│       ├── reference/           # эталон миссии: clear.fm2, jsonl, scout/
 │       ├── save_states/
 │       ├── models/
 │       ├── logs/
@@ -147,7 +147,7 @@ Launcher: `runtime.yaml` + `profiles/<mode>.yaml` + `--game` / `--mission`. Over
 | ---- | ------- | ---- | ------ |
 | Внешняя система | **Adapter** | `src/` | `FceuxBridge`, `fm2_export` |
 | Создание env | **Abstract Factory** | `src/env/loader.py` + `games/.../env/` | `make_env()`, `build_vec_env()` |
-| Награды, метрики на env | **Decorator** | `src/rewards/` | `CheckpointRewardWrapper` |
+| Награды, метрики на env | **Decorator** | `src/rewards/` | `CheckpointRewardWrapper`; RND/intrinsic |
 | Варианты правил | **Strategy** | YAML + тонкий evaluator | `routes.yaml` |
 | Несколько политик по фазе экрана | **Multi-head Policy** | ядро: `src/train/multi_head_policy.py`, `phase_heads.py`; сигнал фазы — из env | shared backbone + головы по [`phase_id`](GLOSSARY.md#фаза-экрана-phase_id); детектор фазы — YAML/hooks плагина |
 | Общий цикл env, hooks | **Template Method** | `BaseNesEnv` + override в плагине | `_death_occurred()` |
@@ -186,7 +186,7 @@ CP, heuristics, профили наград — в `games/.../config/` (мисс
 
 Ориентиры: PEP 8, PEP 20 («Explicit is better than implicit»), выразительные имена (Clean Code).  
 Функция — действие или результат; переменная — роль или значение; класс — сущность.  
-Ясность важнее краткости. Roadmap ML («Phase 0», «Phase 1»…) — только в `ML_CONCEPT.md` / `README.md`, **не** в идентификаторах кода. Идентификатор [фазы экрана](GLOSSARY.md#фаза-экрана-phase_id) (`phase_id`, значения вроде `title` / `gameplay`) — предметная область runtime, не номер этапа плана.
+Ясность важнее краткости. Roadmap и номера этапов планирования — **не** в идентификаторах кода. Идентификатор [фазы экрана](GLOSSARY.md#фаза-экрана-phase_id) (`phase_id`, значения вроде `title` / `gameplay`) — предметная область runtime, не номер этапа плана.
 
 **Плохо:** `if game_id == "rushn_attack": ...` в ядре.  
 **Хорошо:** правило в YAML плагина; ядро читает и интерпретирует.
@@ -195,9 +195,27 @@ CP, heuristics, профили наград — в `games/.../config/` (мисс
 
 ### 3. Награды — только Decorator
 
-`BaseNesEnv.step()` возвращает `reward=0.0`. Награда — в `CheckpointRewardWrapper`.  
-Новая схема наград = новый wrapper, не правка `step()`.
+`BaseNesEnv.step()` **всегда** возвращает `reward=0.0`. Любая схема награды — Gymnasium wrapper в `src/rewards/` (слот **Decorator**), не правка `step()`.
 
+Закон обучения ([CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md)): доминирует **intrinsic RND**, не маршрут CP.
+
+| Wrapper / роль | Назначение | Статус |
+| -------------- | ---------- | ------ |
+| **RND / intrinsic** (`src/rewards/`, нейтральный к игре) | Сигнал обучения: novelty / prediction error predictor↔fixed target | **Доминанта** train |
+| **CP / extrinsic** (`CheckpointRewardWrapper`) | Метрика прогресса и/или **слабый** доп. сигнал | **Опционально**; не руль |
+| Смесь | Явный контракт ниже | Не «молча сложить в `step`» |
+
+**Контракт смеси (обязателен при любом совместном использовании):**
+
+1. Базовый env отдаёт `reward=0.0`; wrappers пишут в `info` раздельно как минимум `reward_intrinsic` и `reward_extrinsic` (имена фиксируются при реализации; смысл — раздельный учёт).
+2. Скаляр `reward`, который видит алгоритм (PPO), собирается **только** в Decorator-слое по явной формуле из конфига train / CLI (веса intrinsic/extrinsic, в т.ч. extrinsic=0). Не суммировать «внутри» env и не прятать extrinsic в obs.
+3. Дефолт: intrinsic-доминанта (extrinsic-вес 0 или пренебрежимо мал). Включение CP как слабого сигнала — осознанный override оператора, не смена закона.
+4. Novelty / intrinsic **не кормить** (или сильно даунскейлить) на фазах вроде title/intro: уважать нейтральный [`phase_id`](GLOSSARY.md#фаза-экрана-phase_id) / маски из env; список фаз и пороги — конфиг плагина или нейтральный YAML, **не** литералы пилота в ядре RND.
+5. Новая схема = новый wrapper (или расширение существующего Decorator), не ветка `if curiosity` внутри `BaseNesEnv` и не копия `src/train/` под отдельную «ветку игры».
+
+**Плохо:** награда в `step()`; скрытая сумма CP+RND без полей в `info`; RND как ещё один ключ `reward_profile` в `routes.yaml` без отдельного intrinsic-контура; room/CP-эвристики пилота внутри RND-wrapper.
+
+**Хорошо:** RND-wrapper считает intrinsic; CP-wrapper (если включён) считает extrinsic; смесь и логи — снаружи `step`, по конфигу.
 ### 4. Внешние процессы — только Adapter
 
 FCEUX и FM2 — за адаптером с узким API.  
@@ -239,7 +257,8 @@ Experiment-ветки — для проверки гипотез; в main и в 
 │
 ├─ Общий для всех игр?
 │   ├─ Новый внешний процесс / протокол → src/*_bridge.py (Adapter)
-│   ├─ Обвязка поведения env → src/rewards/ или wrapper (Decorator)
+│   ├─ Обвязка поведения env → src/rewards/ (Decorator: RND intrinsic; CP — опц.)
+│   ├─ Смесь intrinsic/extrinsic / веса → конфиг train / CLI (явная формула; см. §3)
 │   ├─ Общий алгоритм env → src/env/base_nes_env.py (Template Method)
 │   ├─ Multi-head policy / phase→head (чтение манифеста) → src/train/ (Multi-head Policy)
 │   └─ Train / inference / export → src/train/, src/stream/, src/
@@ -290,7 +309,8 @@ CLI --game / --mission (если заданы) — побеждают
 | Имена `phaseN_*`, `phaseN.yaml` в коде (roadmap) | Путает план ML и runtime | доменные имена (`etalon_build`, `playthrough`, …); не путать с [`phase_id`](GLOSSARY.md#фаза-экрана-phase_id) экрана |
 | Детектор title/cutscene/boss в `src/train/` | Игро-специфика в ядре | YAML/hooks плагина → нейтральный `phase_id`; ядро только выбирает голову |
 | Несколько `genN/*.zip` + bundle router как продуктовый путь | Ломает «поколение = один zip»; дубли train | Multi-head в одном `models/genN.zip` |
-| Награды в `BaseNesEnv.step` | Нельзя менять профиль без форка env | `CheckpointRewardWrapper` |
+| Награды в `BaseNesEnv.step` | Нельзя менять профиль без правки env | Decorator в `src/rewards/` (RND; опц. CP) |
+| Скрытая сумма CP+RND без раздельного `info` | Нельзя отладить смесь; ломает контракт наград | Явная формула + `reward_intrinsic` / `reward_extrinsic` |
 | Бизнес-логика в `scripts/` | Дубли, нет переиспользования | `src/` + тонкий Facade |
 | Копия train под игру | Два контура обучения | Один `train_ppo.py` + `make_env` |
 | Новый конфиг-модуль на 3 константы | Шум, лишние импорты | Константа рядом с владельцем |
@@ -307,14 +327,14 @@ CLI --game / --mission (если заданы) — побеждают
 | --------- | ---- |
 | **Gymnasium** | контракт `Env` |
 | **Stable-Baselines3** | PPO, `VecEnv`, checkpoints |
-| **PyTorch** | BC, inference |
+| **PyTorch** | train, inference |
 | **FCEUX + Lua** | runtime эмулятора (Adapter в `FceuxBridge`) |
 
 ---
 
 ## Для AI-сессий
 
-При объёмной работе — [TASK_BLANK](tasks/TASK_BLANK.md) (open в `docs/tasks/`, done → `archive/`).
+При объёмной работе — [TASK_BLANK](tasks/TASK_BLANK.md) (open в `docs/tasks/`; закрытые TASK удалять).
 
 1. Определить слот (ядро / плагин / adapter / decorator).
 2. Не нарушать семь правил выше (в т.ч. [§7](#7-корень-причины-не-следствие): не закрывать симптом компромиссом).
@@ -338,14 +358,14 @@ CLI --game / --mission (если заданы) — побеждают
 | Удалён скрипт | вычеркнуть из всех трёх мест |
 | Изменились флаги / дефолты / вход·выход | обновить **только карточку** |
 | Одноразовый отладочный скрипт | **не** регистрировать — удалить в конце сессии |
-| Контракты данных, pytest, журнал кампаний | **не** в SCRIPTS → [ML §8](ML_CONCEPT.md#8-форматы-данных) / [tasks/archive](tasks/archive/) |
+| Контракты данных, pytest | **не** в SCRIPTS → код/`tests/` / TASK |
 
 ### Алгоритм (add)
 
 1. **Нужен ли постоянный entry point?** Если нет — не добавлять файл в `scripts/`, либо удалить до конца сессии.
 2. **Карта задач** — одна строка «Хочу… → скрипт», только если это типовой сценарий оператора. Редкие/внутренние утилиты — только индекс + карточка.
 3. **Индекс** — одна строка: путь | одно предложение.
-4. **Карточка** по шаблону ниже. Без истории, baseline-таблиц, номеров этапов старых кампаний.
+4. **Карточка** по шаблону ниже. Без истории и номеров этапов старых кампаний.
 5. Сверить флаги с `argparse` / `-h`: в карточке — обязательные, частые, неочевидные. Не дублировать полный `-h`.
 6. Общие `--game` / `--mission` не раздувать, если дефолты стандартные.
 
@@ -371,11 +391,11 @@ CLI --game / --mission (если заданы) — побеждают
 | … | … |
 ```
 
-Допустимо кратко: вход → выход. Запрещено в карточке: таблицы ms/FPS, «этап 1.x», длинные runbook, дубли ML_CONCEPT.
+Допустимо кратко: вход → выход. Запрещено в карточке: таблицы ms/FPS, «этап 1.x», длинные runbook, дубли CURIOSITY/DESIGN.
 
 ### Антипаттерны (снова «тёмный лес»)
 
-- Писать в SCRIPTS результаты бенчей или выводы расследований (TASK/archive).
+- Писать в SCRIPTS результаты бенчей или выводы расследований (TASK).
 - Дублировать одну и ту же прозу в карте + индексе + карточке.
 - Регистрировать скрипты «на всякий случай» без постоянного CLI.
 - Оставлять флаги, которых уже нет в коде.

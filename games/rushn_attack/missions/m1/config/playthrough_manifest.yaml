@@ -25,9 +25,7 @@ segments:
   - '0x06'
   - '0x07'
   reference_clear_sec: 17.2
-  demo_file: reference/demos_for_bc/seg_001.npz
   save_state: save_states/cp_gameplay0.fc0
-  bc_head: title
 - id: seg_002
   name: seg_002
   checkpoint_from: 0
@@ -37,7 +35,6 @@ segments:
   room_ids:
   - '0x00'
   reference_clear_sec: 31.1
-  demo_file: reference/demos_for_bc/seg_002.npz
   save_state: save_states/cp_gameplay0.fc0
 - id: seg_003
   name: seg_003
@@ -48,7 +45,6 @@ segments:
   room_ids:
   - '0x00'
   reference_clear_sec: 31.1
-  demo_file: reference/demos_for_bc/seg_003.npz
   save_state: save_states/cp_gameplay1.fc0
 - id: seg_004
   name: seg_004
@@ -59,7 +55,6 @@ segments:
   room_ids:
   - '0x00'
   reference_clear_sec: 31.1
-  demo_file: reference/demos_for_bc/seg_004.npz
   save_state: save_states/cp_gameplay2.fc0
 - id: seg_005
   name: seg_005
@@ -77,7 +72,6 @@ segments:
   - '0x12'
   - '0x13'
   reference_clear_sec: 31.1
-  demo_file: reference/demos_for_bc/seg_005.npz
   save_state: save_states/cp_gameplay4.fc0
 head_save_states:
   title:

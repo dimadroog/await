@@ -41,8 +41,6 @@ def test_apply_task_defaults_cli_wins(tmp_path: Path) -> None:
         reward_profile="default",
         timesteps=500_000,
         learning_rate=2.5e-4,
-        bc_epochs=0,
-        bc_demo=None,
     )
     task = {
         "ppo_timesteps": 12_000,

@@ -462,7 +462,6 @@ def write_manifest_yaml(
                 "frame_end": seg["frame_end"],
                 "room_ids": [f"0x{r:02X}" for r in sorted(rooms)[:8]],
                 "reference_clear_sec": round((seg["frame_end"] - seg["frame_start"]) / 60.0, 1),
-                "demo_file": f"reference/demos_for_bc/{seg['id']}.npz",
                 "save_state": save_rel,
             }
         )

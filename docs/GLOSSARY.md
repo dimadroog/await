@@ -1,8 +1,9 @@
 # GLOSSARY — термины проекта
 
-> Единый словарь. Индекс слоёв: [README.md](README.md) (A — платформа, B — baseline ML).  
-> Статьи про награды CP / эталон / BC описывают **baseline**; каркас env/bridge/пути — слой A.  
-> Разбор консоли baseline-обучения — [TRAIN_ANALYSIS.md](TRAIN_ANALYSIS.md).  
+> Единый словарь. Индекс слоёв: [README.md](README.md) (A — платформа, B — обучение / [CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md)).  
+> Каркас env/bridge/пути — слой A. Обучение — [RND](#rnd).  
+> Behavioral cloning в коде **нет**.  
+> Разбор консоли обучения — [TRAIN_ANALYSIS.md](TRAIN_ANALYSIS.md); блок `rnd/` — [CURIOSITY §6](CURIOSITY_CONCEPT.md#6-метрики-rnd-в-stdout-train).  
 > Перекрёстные ссылки вида `#term` работают внутри этого файла (режим Preview).  
 > Стиль статей: полные предложения; аббревиатура раскрывается при первом появлении в статье.
 
@@ -14,11 +15,9 @@
 
 ### Behavioral cloning
 
-**Behavioral cloning** (клонирование поведения, обучение по демонстрациям) — короткий этап **до** основного обучения с подкреплением. Политику (часть сети, которая выбирает кнопку) учат **подражать человеку**: на парах «[наблюдение](#obs) → действие» из [эталона](#etalon) минимизируют ошибку угадывания той же кнопки, что жал человек.
+**Behavioral cloning** (клонирование поведения) — **не используется.** В коде нет `bc_pretrain`, `--bc-epochs`, скриптов `record_demos` / `bc_*`, Lua `demos_for_bc`. Обучение — [PPO](#ppo) с [RND](#rnd) (см. [curiosity-driven learning](#curiosity-driven-learning)), без обязательного подражания эталону.
 
-Это не замена [дообучению](#doobuchenie) и не сам цикл [PPO](#ppo). Цель — дать модели более осмысленный старт (в том числе атака и уклонение, если они есть в демонстрациях), после чего уже идёт обычное обучение с наградой.
-
-Данные лежат в `reference/demos_for_bc/seg_*.npz`: пары `(obs, action)` из FM2-synced записи (`scripts/record_demos.py`, `record_mode: fm2_playmovie`). Перед обучением — приёмка `scripts/preview_demos.py --check` (quality gate: доля чёрных кадров, `gameplay_fraction` на gameplay-сегментах). Код: `src/train/bc_pretrain.py`; вызывается из `train_ppo`, если заданы ненулевые [эпохи клонирования](#эпохи-клонирования) (`--bc-epochs`; по умолчанию `0` — шаг выключен).
+Исторический смысл термина: supervised-шаг «obs → действие человека». Не путать с [дообучением](#doobuchenie) (continue PPO с весов).
 
 ### Поколение модели (`genN`)
 
@@ -45,7 +44,17 @@
 
 ### CP
 
-**Checkpoint** (контрольная точка, кратко **CP**) — узел прогресса миссии в `config/routes.yaml` (`id`, `name`, **`anchor`** → слот `head_save_states`). Runtime RAM-условия — в производном [`route_triggers.yaml`](#route_triggers) (компиляция фазы E′ протокола). Когда агент впервые достигает условий точки, среда даёт награду в [RL](#rl). Опционально `requires_checkpoint: <id>` — точка не засчитается, пока не взят указанный CP (механизм ядра, без привязки к игре).
+**Checkpoint** (контрольная точка, кратко **CP**) — узел прогресса миссии в `config/routes.yaml` (`id`, `name`, **`anchor`** → слот `head_save_states`). Runtime RAM-условия — в производном [`route_triggers.yaml`](#route_triggers) (компиляция фазы E′ протокола). Когда агент впервые достигает условий точки, среда (через Decorator) может дать **extrinsic**-награду в [RL](#rl). Опционально `requires_checkpoint: <id>` — точка не засчитается, пока не взят указанный CP (механизм ядра, без привязки к игре).
+
+CP-награда — **опциональная** метрика или слабый сигнал, не двигатель обучения; доминанта — [intrinsic](#intrinsic-reward) / [RND](#rnd). Контракт смеси — [DESIGN §3](DESIGN.md#3-награды--только-decorator).
+
+### Curiosity-driven learning
+
+<a id="curiosity-driven-learning"></a>
+
+**Curiosity-driven learning** (обучение, управляемое любопытством) — семейство методов [RL](#rl), где агент получает сигнал за **новизну** опыта (исследование), а не только за заранее размеченный прогресс в игре. В этом репозитории curiosity **означает [RND](#rnd)** (не общий зонтик «любой intrinsic» и не новый ключ `reward_profile` в `routes.yaml`).
+
+Цель — меньше ручного вмешательства (сегменты, `hot_zone`, опора на эталон/[behavioral cloning](#behavioral-cloning) как основной путь). Закон: [CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md). Один контур `train_ppo`.
 
 ### route_triggers
 
@@ -99,6 +108,14 @@
 
 Пул логов — [пул поколения](#пул-поколения).
 
+### Intrinsic reward
+
+<a id="intrinsic-reward"></a>
+
+**Intrinsic reward** (внутренняя награда) — числовой сигнал обучения, который среда/обёртка вычисляет из **самого опыта агента** (например ошибка предсказания / novelty), а не из правил прогресса миссии. Противоположность — **extrinsic** reward: награда из внешних правил (взятие [CP](#cp), смерть и т.п.).
+
+Intrinsic даёт [RND](#rnd) (Decorator в `src/rewards/`); `BaseNesEnv.step` по-прежнему отдаёт `reward=0.0`. Скаляр для [PPO](#ppo) собирается явной смесью; в `info` extrinsic и intrinsic учитываются раздельно ([DESIGN §3](DESIGN.md#3-награды--только-decorator)). Extrinsic CP опционален (метрика или слабый вес), не закон обучения.
+
 ### IPC
 
 **Inter-Process Communication** (межпроцессное взаимодействие) — обмен командами и данными между процессом Python и скриптом Lua внутри [FCEUX](#fceux). В проекте мост реализован через `fceux/lua/bridge.lua` (и связанные файлы сессии в `tmp/bridge/`).
@@ -113,7 +130,7 @@
 
 ### ML
 
-**Machine Learning** (машинное обучение) — общее название подхода проекта: агент учится играть по данным и награде. Концепция и пайплайн описаны в [ML_CONCEPT.md](ML_CONCEPT.md).
+**Machine Learning** (машинное обучение) — общее название подхода проекта: агент учится играть по данным и награде. Закон обучения — [CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md) ([RND](#rnd)).
 
 ### NES
 
@@ -140,7 +157,7 @@
 
 **Фаза экрана** — режим картинки / геймплея, в котором агент сейчас находится (title, intro-cutscene, gameplay, позже — босс, пауза и т.п.). Идентификатор фазы в контракте ядра — строковый **`phase_id`**. Его выставляет [среда](#env) (детектор в плагине игры: YAML и hooks), а train/inference только **читают** сигнал и выбирают голову Multi-head политики.
 
-Не путать с «Phase 0 / Phase 1» roadmap в [ML_CONCEPT.md](ML_CONCEPT.md) и с запретом имён `phaseN_*` в коде ([DESIGN.md](DESIGN.md) § именование): `phase_id` — предметная область экрана, не номер этапа плана. См. [разделение политик](#разделение-политик).
+Не путать с запретом имён `phaseN_*` в коде ([DESIGN.md](DESIGN.md) § именование): `phase_id` — предметная область экрана, не номер этапа плана. См. [разделение политик](#разделение-политик).
 
 ### PPO
 
@@ -191,7 +208,15 @@ Shell-раунд **не** перезаписывает scout и `ram_resolve` м
 
 ### RL
 
-**Reinforcement Learning** (обучение с подкреплением) — способ обучения, при котором агент пробует действия в [среде](#env) и получает числовую **награду** (плюс за прогресс, минус за смерть и т.д.). Основной алгоритм в проекте — [PPO](#ppo). Отличается от [behavioral cloning](#behavioral-cloning), где учат копировать человека без награды за исход.
+**Reinforcement Learning** (обучение с подкреплением) — способ обучения, при котором агент пробует действия в [среде](#env) и получает числовую **награду**. Награда бывает [intrinsic](#intrinsic-reward) (из опыта / novelty) и extrinsic (из правил миссии, напр. [CP](#cp)). Основной алгоритм обновления политики — [PPO](#ppo); доминирует intrinsic через [RND](#rnd). Отличается от неиспользуемого [behavioral cloning](#behavioral-cloning), где учили копировать человека без награды за исход.
+
+### RND
+
+<a id="rnd"></a>
+
+**Random Network Distillation** (кратко **RND**) — метод [intrinsic](#intrinsic-reward) награды: фиксированная случайная **target**-сеть и обучаемый **predictor** по тому же представлению наблюдения; награда пропорциональна ошибке predictor (высокая ошибка ≈ малознакомый опыт / novelty). В проекте RND — выбранный механизм [curiosity-driven learning](#curiosity-driven-learning); реализуется как Decorator в `src/rewards/`, без room/CP-эвристик пилота в ядре.
+
+Оговорки: novelty считают по downsample/embedding (шум пикселей); на фазах title/intro intrinsic не кормят или сильно даунскейлят по [`phase_id`](#фаза-экрана-phase_id). ICM (другой intrinsic-метод) — только после явного критерия отказа RND. См. [CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md), [DESIGN §3](DESIGN.md#3-награды--только-decorator).
 
 ### rollout
 
@@ -226,7 +251,7 @@ Shell-раунд **не** перезаписывает scout и `ram_resolve` м
 
 ### seg
 
-**Сегмент** (кратко **seg**, имена `seg_001`, `seg_002`, …) — фрагмент [эталона](#etalon) между контрольными точками или по диапазону кадров. Границы и пути описаны в [манифесте](#manifest). Для [behavioral cloning](#behavioral-cloning) из сегмента собирают файл `reference/demos_for_bc/<id>.npz` с кадрами и действиями человека.
+**Сегмент** (кратко **seg**, имена `seg_001`, `seg_002`, …) — фрагмент [эталона](#etalon) между контрольными точками или по диапазону кадров. Границы описаны в [манифесте](#manifest). Используются для разметки прохождения и save states.
 
 ### SB3
 
@@ -238,9 +263,9 @@ Shell-раунд **не** перезаписывает scout и `ram_resolve` м
 
 **Train log** (журнал обучения) — таблица в консоли после каждого [rollout](#rollout) при `train_ppo` / `train_local.sh`.
 
-Как читать поля, какую динамику ждать и когда **останавливать** прогон: **[TRAIN_ANALYSIS.md](TRAIN_ANALYSIS.md)**.
+Как читать поля PPO/`time/` и когда **останавливать** прогон: **[TRAIN_ANALYSIS.md](TRAIN_ANALYSIS.md)**. При включённом [RND](#rnd) (`--rnd`, default on) в той же таблице есть блок **`rnd/`**: `intrinsic_mean`, `extrinsic_mean`, `prediction_error_mean` — см. [CURIOSITY_CONCEPT §6](CURIOSITY_CONCEPT.md#6-метрики-rnd-в-stdout-train).
 
-Кратко: таблица [Stable-Baselines3](#sb3) при `learn` (`verbose=1` + `progress_pct`). Поле `fps` в таблице — не [FPS](#fps) видео, а кумулятивные [env-step](#env-step) / [wall-clock](#wall-clock).
+Кратко: таблица [Stable-Baselines3](#sb3) при `learn` (`verbose=1` + `progress_pct` + опц. `rnd/`). Поле `fps` в таблице — не [FPS](#fps) видео, а кумулятивные [env-step](#env-step) / [wall-clock](#wall-clock).
 
 ### TAS
 
@@ -262,17 +287,9 @@ Shell-раунд **не** перезаписывает scout и `ram_resolve` м
 
 ### Дообучение
 
-**Дообучение** — продолжение уже начатого [PPO](#ppo): загружают веса (`PPO.load` из `genN.zip` или чекпоинта) и крутят ещё timesteps, часто стартуя с save state проблемного [сегмента](#seg) и временно включая профиль награды `hot_zone`.
+**Дообучение** — продолжение уже начатого [PPO](#ppo): загружают веса (`PPO.load` из `genN.zip` или чекпоинта) и крутят ещё timesteps, часто стартуя с save state проблемного участка. Профиль `hot_zone` — не основной режим при RND.
 
-Не путать с [behavioral cloning](#behavioral-cloning): клонирование — supervised-подражание демо **до** (или вместо «совсем с нуля») основного цикла с наградой; дообучение — именно продолжение PPO с сохранённых весов.
-
-### Эпохи клонирования
-
-**Эпохи клонирования** — сколько раз подряд прогнать весь набор демонстраций при [behavioral cloning](#behavioral-cloning) перед вызовом `PPO.learn()`. Задаётся флагом `--bc-epochs` у `train_ppo` / `train_local.sh`: целое число ≥ 1 включает шаг; **0** (значение по умолчанию) — шаг не выполняется.
-
-Не путать с `n_epochs` у [PPO](#ppo) / [Stable-Baselines3](#sb3): там это число проходов по **буферу одного [rollout](#rollout)** при обновлении политики, а не по демо человека.
-
-Если `--bc-epochs > 0` и есть `seg_*.npz` с реальными кадрами, `bc_pretrain` несколько эпох минимизирует CrossEntropy по выходам актора **соответствующей головы** (для multi-head: `save_state` сегмента в `playthrough_manifest` → ключ в `head_save_states`, опционально `bc_head` в сегменте), затем стартует обычный PPO. На **continue** того же `model-out` BC выполняется при `--bc-epochs > 0` (refresh сессии); при `--bc-epochs 0` (default) — пропуск.
+Не путать с неиспользуемым [behavioral cloning](#behavioral-cloning): дообучение — продолжение PPO с сохранённых весов (`continue` / `from_ancestor`).
 
 ### Снимок сессии
 
@@ -282,11 +299,10 @@ Shell-раунд **не** перезаписывает scout и `ram_resolve` м
 
 ### Эталон
 
-**Эталон** — человеческое прохождение миссии, от которого отталкиваются нарезка сегментов, save states и демонстрации. Обычно это набор:
+**Эталон** — человеческое прохождение миссии, от которого отталкиваются нарезка сегментов и save states (bootstrap среды). Обычно это набор:
 
 - запись нажатий в [FM2](#fm2);
 - покадровый журнал `reference/human_playthrough.jsonl`;
-- снимки эмулятора в `save_states/`;
-- (после записи) файлы в `reference/demos_for_bc/` для [behavioral cloning](#behavioral-cloning).
+- снимки эмулятора в `save_states/`.
 
-Эталон нужен для [сегментов](#seg), тёплого старта политики и как ориентир при [дообучении](#doobuchenie) на трудных местах. У пилота Rush'n Attack спокойное полное прохождение хранится как `reference/clear.fm2` — это не обязательно спидран.
+Эталон нужен для [сегментов](#seg), bootstrap reset (save states) и как ориентир при отладке среды. У пилота Rush'n Attack спокойное полное прохождение хранится как `reference/clear.fm2` — это не обязательно спидран.

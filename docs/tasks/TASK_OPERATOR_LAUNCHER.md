@@ -5,7 +5,7 @@
 **Ветка:** `task/operator-launcher` — проработку и код выполнять **только в этой ветке** (не в `main` и не в чужих task-ветках). Если ветки нет: `git checkout -b task/operator-launcher` от актуального `main`.  
 **Зависит от:** [контракт game/mission](../DESIGN.md#контракт-game--mission) (`config/workspace.yaml`, `resolve_game_mission`); фасады [`inference_local.sh`](../SCRIPTS.md#inference_localsh), [`train_local.sh`](../SCRIPTS.md#train_localsh)  
 **Файлы:** `config/workspace.yaml`, `src/project_paths.py`, `src/operator_launcher/` (новый пакет), `scripts/operator_launcher.py`, `scripts/inference_local.sh`, `scripts/train_local.sh`, `docs/SCRIPTS.md`  
-**Контекст в чат:** `@docs/tasks/TASK_OPERATOR_LAUNCHER.md` + шпаргалка ниже (не `docs/tasks/archive/`).
+**Контекст в чат:** `@docs/tasks/TASK_OPERATOR_LAUNCHER.md` + шпаргалка ниже.
 
 Каркас: [TASK_BLANK.md](TASK_BLANK.md)
 
@@ -141,14 +141,16 @@
 - `model_in` — enum; только для `from_ancestor`.
 - `timesteps` — int, default `500000`.
 - `n_envs` — int, default `6` (как `train_local.sh`).
-- `bc_epochs` — int, default `0`; `bc_demo` — обязателен при `bc_epochs > 0` (`reference/demos_for_bc/seg_*.npz`); пустое значение в UI не запускается (иначе BC подхватит все сегменты).
-- `reward_profile` — enum из `routes.yaml → rewards`; default `default`.
+- `reward_profile` — enum из `routes.yaml → rewards`; default `default` (не руль обучения при RND; BC нет).
+- RND (фасад тех же флагов `train_ppo`):
+  - `rnd` — bool → `--rnd` / `--no-rnd`; default `true`.
+  - `rnd_intrinsic_coef` / `rnd_extrinsic_coef` — опц. float; пусто = дефолт CLI/`env_config.rnd`.
 - Логирование (прокси CLI, без нового логгера в ядре):
   - `progress_pct` — bool → инверсия `--no-progress-pct` (колонки `progress_pct` / `target_timesteps`); default `true`.
   - `save_every` — int → `--save-every` (промежуточные save в `models/runs/`); default `50000`.
   - `latest_model` — bool → `--latest-model`; default `true`.
   - `latest_every` — int → `--latest-every` (частота `genN.latest.zip`); default `5`.
-  - `save_log` — bool, default `false`; tee stdout в `tmp/bench/YYYYMMDD_HHMMSS_{model}_{train_mode}_[bc_epochs_N]_{timesteps}.log` (сырые значения + sanitize); GUI — через `ProcessRunner`, превью команды — `shell_with_tee`.
+  - `save_log` — bool, default `false`; tee stdout в `tmp/bench/YYYYMMDD_HHMMSS_{model}_{train_mode}_{timesteps}.log` (сырые значения + sanitize); GUI — через `ProcessRunner`, превью команды — `shell_with_tee`.
   - Панель stdout в GUI: subprocess `train_local.sh` → скролл вывода (та же таблица SB3, что в терминале).
 - Действия: Запустить / Стоп (вкладка **Train**); «Откатить» — вкладка **Rollback**.
 - Запуск: `train_preflight` → `train_local.sh`; стоп — graceful interrupt (атомарный save `model_out` + sidecar). Перед `continue`/`scratch` на существующем zip — snapshot `genN.prev.zip`.

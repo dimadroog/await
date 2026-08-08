@@ -1,2 +1,2 @@
 -- Запись эталона: FM2 + human_playthrough.jsonl + save states
--- Контракт: docs/ML_CONCEPT.md §7
+-- Контракт IPC / эталон: docs/DESIGN.md (Adapter), docs/GLOSSARY.md

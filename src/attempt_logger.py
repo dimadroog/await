@@ -1,4 +1,4 @@
-"""Лог inference-попыток → logs/<model_version>/attempts.jsonl (ML_CONCEPT §8)."""
+"""Лог inference-попыток → logs/<model_version>/attempts.jsonl."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

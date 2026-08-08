@@ -5,8 +5,8 @@
 
 **Область документа:** только скрипты и CLI entry point'ы (`scripts/*`, `src/train/train_ppo.py`, `src/stream/run_inference.py`) — назначение, типовая команда, вход/выход, флаги.
 
-**Не писать сюда:** замеры FPS/ms, таблицы baseline, backlog-номера этапов, runbook расследований, описания контрактов данных, pytest-сюиты.  
-→ контракты: [ML_CONCEPT.md §8](ML_CONCEPT.md#8-форматы-данных) · задачи: [TASK_BLANK](tasks/TASK_BLANK.md) · гигиена: [DESIGN.md](DESIGN.md#гигиена-артефактов).
+**Не писать сюда:** замеры FPS/ms, backlog-номера этапов, runbook расследований, описания контрактов данных, pytest-сюиты.
+→ задачи: [TASK_BLANK](tasks/TASK_BLANK.md) · гигиена: [DESIGN.md](DESIGN.md#гигиена-артефактов) · обучение: [CURIOSITY_CONCEPT](CURIOSITY_CONCEPT.md).
 
 **Синхронизация:** алгоритм add/change/remove — [DESIGN § Регистрация скриптов](DESIGN.md#регистрация-скриптов-в-scriptsmd). Здесь — только каталог; устаревшие флаги не оставлять.
 
@@ -21,11 +21,6 @@
 | Скомпилировать RAM-триггеры CP (`route_triggers.yaml`) | [`compile_route_triggers.py`](#compile_route_triggerspy) |
 | Собрать эталон (jsonl, save_states) | [`build_playthrough.py`](#build_playthroughpy) |
 | Пересобрать save states из `head_save_states` | [`build_playthrough.py --states-only`](#build_playthroughpy) |
-| Demos с реальными obs (BC) | [`record_demos.py`](#record_demospy) |
-| PNG-превью BC-демо | [`preview_demos.py`](#preview_demospy) |
-| Диагностика BC open-loop vs closed-loop | [`bc_open_loop_eval.py`](#bc_open_loop_evalpy) |
-| BC open-loop watch в FCEUX (max match) | [`bc_open_loop_watch.py`](#bc_open_loop_watchpy) |
-| Сравнить NPZ obs vs live env | [`bc_obs_compare.py`](#bc_obs_comparepy) |
 | Smoke после правок bridge/env | [`run_smoke.py`](#run_smokepy) |
 | Обучение PPO | [`train_local.sh`](#train_localsh) → [`train_ppo.py`](#train_ppopy) |
 | Inference pool (`--episodes N`) или live (до Ctrl+C) | [`inference_local.sh`](#inference_localsh) → [`run_inference.py`](#run_inferencepy) |
@@ -38,9 +33,6 @@
 
 | Скрипт | Назначение |
 | ------ | ---------- |
-| [`bc_obs_compare.py`](#bc_obs_comparepy) | NPZ vs live env obs diff на human-траектории |
-| [`bc_open_loop_eval.py`](#bc_open_loop_evalpy) | BC transfer diagnostic: open-loop + closed-loop match |
-| [`bc_open_loop_watch.py`](#bc_open_loop_watchpy) | BC open-loop watch: FCEUX + pred vs human |
 | [`compile_route_triggers.py`](#compile_route_triggerspy) | RAM-триггеры CP: `routes.yaml` anchor → `route_triggers.yaml` |
 | [`build_playthrough.py`](#build_playthroughpy) | Эталон: jsonl, routes, `cp_<head><i>.fc0` |
 | [`export_fm2.py`](#export_fm2py) | `inference_inputs.jsonl` → self-contained `.fm2` |
@@ -48,8 +40,6 @@
 | [`inference_preflight.py`](#inference_preflightpy) | Очистка перед inference / playback |
 | [`operator_launcher.py`](#operator_launcherpy) | GUI: workspace + inference + train (subprocess фасады) |
 | [`ram_scout.py`](#ram_scoutpy) | RAM scout: shell (`games/…/reference/`) или mission clear |
-| [`preview_demos.py`](#preview_demospy) | PNG-превью `demos_for_bc` → `tmp/demos_for_bc/` |
-| [`record_demos.py`](#record_demospy) | FM2-synced BC demos (`-playmovie`) |
 | [`run_smoke.py`](#run_smokepy) | Единый smoke entry point |
 | [`setup_all.ps1`](#setup_allps1) | Setup: venv (+ FCEUX вручную) |
 | [`setup_venv.ps1`](#setup_venvps1) | Создать `.venv`, `requirements.txt` |
@@ -61,8 +51,6 @@
 | [`verify_env.py`](#verify_envpy) | Проверка импортов ML-стека |
 | [`src/stream/run_inference.py`](#run_inferencepy) | Локальный inference |
 | [`src/train/train_ppo.py`](#train_ppopy) | PPO train |
-
-Модуль без CLI: `src/train/bc_pretrain.py` (вызывается из `train_ppo` при `--bc-epochs`).
 
 ---
 
@@ -157,7 +145,7 @@
 
 ### `build_playthrough.py`
 
-После `ram_scout`: `human_playthrough.jsonl`, `playthrough_manifest.yaml`, `save_states/cp_<head><i>.fc0`. BC-демо — отдельно [`record_demos.py`](#record_demospy).
+После `ram_scout`: `human_playthrough.jsonl`, `playthrough_manifest.yaml`, `save_states/cp_<head><i>.fc0`.
 
 Кадры и имена `.fc0` — из `head_save_states` в манифесте (`cp_title0`, `cp_intro0`, `cp_gameplay0`, …). Train и inference reset — **один** файл (`cp_gameplay0`).  
 Опциональный `games/<id>/etalon_build.yaml` — автогенерация логического `routes.yaml` + `route_triggers.yaml`; если файла нет (пилот RnA), `routes.yaml` не перезаписывается. `--states-only` etalon_build не требует.
@@ -179,118 +167,6 @@
 | `--skip-states` | без `.fc0` |
 | `--states-only` | только `save_states/` из `head_save_states` |
 | `--replace-states` | wipe всех `*.fc0` (иначе только слоты плана) |
-
----
-
-### `record_demos.py`
-
-FM2-synced запись BC: один проход `-playmovie clear.fm2` → `reference/demos_for_bc/seg_*.npz`. Quality gate встроен.
-
-```bash
-./.venv/Scripts/python.exe scripts/record_demos.py --game rushn_attack --mission m1
-```
-
-| Флаг | Описание |
-| ---- | -------- |
-| `fm2` | путь к FM2 (опционально) |
-| `--game` / `--mission` | override workspace |
-| `--segment ID` | только указанные сегменты |
-| `--no-strict-quality` | не прерывать при провале quality gate |
-| `--timeout` | таймаут FCEUX (сек, default 600) |
-
----
-
-### `preview_demos.py`
-
-PNG-превью и приёмка BC (`--check` → exit 1 при провале quality gate).
-
-```bash
-./.venv/Scripts/python.exe scripts/preview_demos.py --game rushn_attack --mission m1 --check
-./.venv/Scripts/python.exe scripts/preview_demos.py --segment seg_002 --step-interval 10
-```
-
-| Флаг | Описание |
-| ---- | -------- |
-| `--game` / `--mission` | миссия (default — workspace) |
-| `--out` | каталог вывода (default `tmp/demos_for_bc/`) |
-| `--segment ID` | только указанные сегменты (можно несколько раз) |
-| `--step-interval` | шаг env между sample PNG (default 25) |
-| `--max-samples` | макс. шагов для samples на сегмент (default 200) |
-| `--grid-cols` | сторона сетки `grid.png` (default 5 → 5×5) |
-| `--tile-px` | размер плитки в сетке (default 112) |
-| `--check` | exit 1 если quality gate не пройден |
-
----
-
-### `bc_obs_compare.py`
-
-Побайтовое сравнение obs из `demos_for_bc/seg_*.npz` и live env на human-траектории. Отчёт → `tmp/bench/bc_obs_compare/`.
-
-```bash
-./.venv/Scripts/python.exe scripts/bc_obs_compare.py \
-  --game rushn_attack --mission m1 \
-  --model tmp/bench/bc_sanity_overfit/bc_sanity_overfit.zip
-```
-
----
-
-### `bc_open_loop_eval.py`
-
-Диагностика переноса BC: greedy open-loop match на human-траектории (FCEUX) и/или closed-loop сравнение с `inference_inputs.jsonl`. Отчёты → `tmp/bench/…`.
-
-```bash
-./.venv/Scripts/python.exe scripts/bc_open_loop_eval.py \
-  --game rushn_attack --mission m1 \
-  --model tmp/bench/bc_sanity_overfit/bc_sanity_overfit.zip \
-  --closed-loop-logs games/rushn_attack/missions/m1/logs/bc_sanity_overfit/inference_inputs.jsonl \
-  --out tmp/bench/bc_open_loop_overfit
-```
-
-| Флаг | Описание |
-| ---- | -------- |
-| `--model` | путь к `.zip` (обязателен без `--no-fceux`) |
-| `--frame-start` / `--frame-end` | диапазон decision-кадров (default 1034–1300) |
-| `--attack-window` | окно атаки `START-END` (default `1195-1210`) |
-| `--closed-loop-logs` | `inference_inputs.jsonl` для closed-loop без FCEUX |
-| `--no-fceux` | только closed-loop часть |
-| `--segment` | NPZ-сегмент для offline baseline (default `seg_002`) |
-| `--out` | каталог отчётов (default `tmp/bench/bc_open_loop`) |
-| `--run-label` | метка в `bc_transfer_verdict.md` |
-
-Ядро: `src/bc_open_loop_eval.py`.
-
----
-
-### `bc_open_loop_watch.py`
-
-BC open-loop **watch**: human ведёт gameplay в окне FCEUX, в консоли greedy pred vs human (`OK`/`MISS`). Максимальное соответствие BC в gameplay (~80% live); не `run_inference` (closed-loop).
-
-```bash
-./.venv/Scripts/python.exe scripts/bc_open_loop_watch.py \
-  --game rushn_attack --mission m1 \
-  --model tmp/bench/bc_sanity_overfit/bc_sanity_overfit.zip
-```
-
-Короткий прогон (attack-window):
-
-```bash
-./.venv/Scripts/python.exe scripts/bc_open_loop_watch.py \
-  --game rushn_attack --mission m1 \
-  --model tmp/bench/bc_sanity_overfit/bc_sanity_overfit.zip \
-  --frame-start 1180 --frame-end 1230
-```
-
-| Флаг | Описание |
-| ---- | -------- |
-| `--model` | путь к BC `.zip` (обязателен) |
-| `--frame-start` / `--frame-end` | диапазон (default 1034–1300) |
-| `--frame-skip` | decision cadence (default 4) |
-| `--attack-window` | окно атаки для метки `attack` в логе |
-| `--save-state` | default `save_states/cp_gameplay0.fc0` |
-| `--no-window` | headless (быстрая проверка без окна) |
-| `--realtime` | без turbo (медленно, каждый NES-кадр) |
-
-Turbo **включён** по умолчанию. Без NPZ offline / отчётов — только watch.
 
 ---
 
@@ -334,7 +210,7 @@ Random agent / короткий env smoke. `--log` пишет в `games/.../logs
 | `--steps` | число шагов (default 100) |
 | `--save-state` | относительно миссии (default `save_states/cp_gameplay0.fc0`) |
 | `--session` | id bridge (default `smoke_env`) |
-| `--death-mode` | `life_lost` \| `game_over` (override `env_config.yaml`; H3) |
+| `--death-mode` | `life_lost` \| `game_over` (override `env_config.yaml`) |
 | `--log` | append в `logs/smoke/attempts.jsonl` |
 | `--game` / `--mission` | игра / миссия |
 
@@ -383,8 +259,7 @@ Random agent / короткий env smoke. `--log` пишет в `games/.../logs
 
 <a id="train_ppopy"></a>
 
-PPO на CPU / FCEUX env. Поколения модели: `games/.../models/genN.zip` (или `tmp/smoke/` при `--smoke`).  
-Модуль BC: `src/train/bc_pretrain.py` (при `--bc-epochs > 0`; demos проходят quality gate).
+PPO на CPU / FCEUX env. Поколения модели: `games/.../models/genN.zip` (или `tmp/smoke/` при `--smoke`).
 
 ```bash
 ./scripts/train_local.sh --timesteps 50000 --model-out models/gen0.zip
@@ -403,7 +278,6 @@ PPO на CPU / FCEUX env. Поколения модели: `games/.../models/gen
 | `--latest-model` / `--no-latest-model` | `models/{stem}.latest.zip` (default on) |
 | `--latest-every` | latest каждые N rollout (default **5**; `1` = каждый) |
 | `--save-every` | каждые N steps (default 50000) |
-| `--bc-epochs` / `--bc-demo` | BC; на **continue** — refresh при `--bc-epochs > 0`; **`--timesteps 0`** — только BC |
 | `--rollout-gc` / `--no-rollout-gc` | `gc.collect` после rollout (default on) |
 | `--smoke` / `--smoke-session` | карантин `tmp/smoke/` |
 | `--no-intermediate-models` | без `models/runs/` |
@@ -415,30 +289,32 @@ PPO на CPU / FCEUX env. Поколения модели: `games/.../models/gen
 | `--n-steps`, `--batch-size`, `--n-epochs`, `--gamma`, `--learning-rate`, `--threads` | PPO гиперпараметры |
 | `--save-state`, `--reward-profile`, `--game`, `--mission` | |
 | `--death-mode` | `life_lost` \| `game_over` (default из `env_config.yaml`) |
+| `--rnd` / `--no-rnd` | RND intrinsic Decorator (default **on**); при on — блок `rnd/` в таблице SB3 |
+| `--rnd-intrinsic-coef` | вес intrinsic (default: `env_config.rnd.intrinsic_coef` или **1.0**) |
+| `--rnd-extrinsic-coef` | вес extrinsic/CP (default: `env_config.rnd.extrinsic_coef` или **0.0**) |
 
 **Режимы model-out:**
 
 | Ситуация | Режим |
 | -------- | ----- |
 | `model-out` есть, без `--scratch` / `--model-in` | **continue** — добор поколения; snapshot `.prev` перед сессией |
-| то же + `--bc-epochs N` | continue + BC refresh |
 | `--model-in` → новый `model-out` (out не существует) | **from_ancestor** — новое поколение; `--timesteps` абсолютная цель |
 | `model-out` нет | **scratch** — новая сеть |
 | `model-out` есть + `--scratch` | scratch на том же пути (snapshot `.prev`) |
 | `--rollback --model-out genN.zip` | восстановить из `.prev`, без train |
 
 ```bash
-# continue + BC refresh (цель 500k → 600k)
-./scripts/train_local.sh --model-out models/gen0.zip --timesteps 600000 --bc-epochs 2
+# continue (цель 500k → 600k)
+./scripts/train_local.sh --model-out models/gen0.zip --timesteps 600000
 
 # откат последнего прогона
 ./scripts/train_local.sh --rollback --model-out models/gen0.zip
 
 # новое поколение
-./scripts/train_local.sh --model-in models/gen0.zip --model-out models/gen1.zip --timesteps 300000 --bc-epochs 5
+./scripts/train_local.sh --model-in models/gen0.zip --model-out models/gen1.zip --timesteps 300000
 
 # пересоздать gen0
-./scripts/train_local.sh --scratch --model-out models/gen0.zip --timesteps 500000 --bc-epochs 5
+./scripts/train_local.sh --scratch --model-out models/gen0.zip --timesteps 500000
 ```
 
 Перед каждой сессией continue/scratch на существующем `genN.zip` пишется **`genN.prev.zip`** (+ sidecar) — один уровень отката через `--rollback`.
@@ -578,7 +454,7 @@ operator_launcher.cmd
 | ------- | -------- |
 | **Config** | game, mission, чекпоинт миссии (`save_state`); кнопка «Применить» → `workspace.yaml` |
 | **Inference** | `mode`: live / pool / replay; live+pool → preflight + `run_inference`; replay → `play_inference_fm2.py` (один `.fm2`) |
-| **Train** | `continue` / `scratch` / `from_ancestor` → preflight + `train_ppo` |
+| **Train** | `continue` / `scratch` / `from_ancestor` → preflight + `train_ppo`; RND: `--rnd` / `--no-rnd`, опц. `--rnd-intrinsic-coef` / `--rnd-extrinsic-coef` (как CLI) |
 | **Rollback** | `genN.prev.zip` → `genN.zip` (без learn) |
 
 Лаунчер вызывает те же шаги, что `inference_local.sh` / `train_local.sh`, через **venv Python** (не `bash` — на Windows `bash` из System32 это WSL-заглушка). Под формами — **предпросмотр команды** (копировать в терминал).
@@ -627,4 +503,5 @@ GUI replay одного FM2 (отладка embed / movie).
 ## См. также
 
 - [DESIGN.md § Структура репозитория](DESIGN.md#структура-репозитория) · [гигиена](DESIGN.md#гигиена-артефактов)
-- [ML_CONCEPT.md §8](ML_CONCEPT.md#8-форматы-данных) — контракты данных
+- [CURIOSITY_CONCEPT.md](CURIOSITY_CONCEPT.md) — закон обучения (RND)
+- [GLOSSARY.md](GLOSSARY.md) · [TASK_BLANK](tasks/TASK_BLANK.md)
