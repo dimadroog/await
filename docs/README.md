@@ -3,7 +3,7 @@
 > **Единая точка входа** для разработки и AI-агентов.  
 > **Цель:** платформа для обучения AI прохождению игр NES/Famicom.  
 > **Пилот:** [GAME_RUSHN_ATTACK.md](GAME_RUSHN_ATTACK.md) (Rush'n Attack M1).  
-> **Направление форка:** curiosity-driven learning — детали и смена thesis обучения живут в форке; этот репозиторий готовит каркас без смены контракта платформы.
+> **Направление форка:** curiosity-driven learning — снизить вмешательство оператора в train; стратегия: [TASK_CURIOSITY_TRAIN](tasks/TASK_CURIOSITY_TRAIN.md). Слой A (платформа) наследуется без ломки контракта; baseline ML_CONCEPT — не закон нового обучения.
 
 Два слоя документации (не смешивать):
 
@@ -36,6 +36,7 @@
 | **[GAME_RUSHN_ATTACK.md](GAME_RUSHN_ATTACK.md)** | Пилот: env/actions полезны; награды/приёмка — gate baseline |
 | **[TRAIN_ANALYSIS.md](TRAIN_ANALYSIS.md)** | Чтение консоли текущего `train_ppo` (SB3); не про intrinsic-метрики |
 
+**Open (стратегия форка):** [TASK_CURIOSITY_TRAIN](tasks/TASK_CURIOSITY_TRAIN.md) — миграция train на curiosity-driven learning.  
 **Open (не стратегический шаг форка):** [TASK_OPERATOR_LAUNCHER](tasks/TASK_OPERATOR_LAUNCHER.md) — операторский GUI.
 
 **Архив:** `docs/tasks/archive/` — история baseline; **не** подключать в промпт при работе над форком.
@@ -48,8 +49,8 @@
 
 | Этап | Фокус | Документ | Статус |
 | ---- | ----- | -------- | ------ |
-| **Baseline ML** | FCEUX bridge, env, train, локальный inference, дообучение | [ML_CONCEPT.md §11](ML_CONCEPT.md#11-roadmap-ml-фазы) | текущий путь в этом репо |
-| **Форк** | Curiosity-driven learning | отдельный репозиторий / ветка форка | подготовка: слой A без ломки контракта |
+| **Baseline ML** | FCEUX bridge, env, train, локальный inference, дообучение | [ML_CONCEPT.md §11](ML_CONCEPT.md#11-roadmap-ml-фазы) | наследие платформы / справочник «как было» |
+| **Форк** | Curiosity-driven learning | [TASK_CURIOSITY_TRAIN](tasks/TASK_CURIOSITY_TRAIN.md) | **текущий путь этого репо** |
 
 **Приёмка baseline:** [ML_CONCEPT.md §12](ML_CONCEPT.md#12-критерии-приёмки-ml) + [GAME_RUSHN_ATTACK.md §5](GAME_RUSHN_ATTACK.md#5-приёмка-пилота) — gate *baseline-пайплайна*, не обязательный DoD curiosity-форка.
 
@@ -97,4 +98,4 @@
 Окружение: `scripts/setup_all.ps1` · проверка: `python scripts/verify_env.py`.  
 Phases baseline — [ML_CONCEPT.md §11](ML_CONCEPT.md#11-roadmap-ml-фазы).  
 
-**Форк:** не разворачивать curiosity-концепт в этом репо до отдельной линии; слой A (DESIGN / SCRIPTS / bridge) уже готов к наследованию.
+**Форк:** [TASK_CURIOSITY_TRAIN](tasks/TASK_CURIOSITY_TRAIN.md) — миграция контура обучения; слой A (DESIGN / SCRIPTS / bridge) — контракт платформы.
